@@ -5,6 +5,15 @@ on:
     branches: [ccr-9f000240-q3gmsg]
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      publish_release:
+        description: 'Создать GitHub Release (тег создаётся на коммите запуска)'
+        type: boolean
+        default: false
+      version:
+        description: 'Версия для релиза, например 0.1.0'
+        type: string
+        default: '0.1.0'
 
 permissions:
   contents: write
@@ -36,12 +45,18 @@ jobs:
           path: android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
-      - name: Publish GitHub Release (tags v*)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release)
         env:
           GH_TOKEN: ${{ github.token }}
+          INPUT_VERSION: ${{ inputs.version }}
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            TAG="$GITHUB_REF_NAME"
+          else
+            TAG="v${INPUT_VERSION}"
+          fi
+          VERSION="${TAG#v}"
           ASSET="zender-${VERSION}-debug.apk"
           cp app/build/outputs/apk/debug/app-debug.apk "$ASSET"
           cat > notes.md <<NOTES
@@ -52,9 +67,10 @@ jobs:
 
           Не проверено на устройстве. Не реализовано: измерение громкости, распознавание речи, вшивание субтитров.
           NOTES
-          gh release create "$GITHUB_REF_NAME" "$ASSET" \
+          gh release create "$TAG" "$ASSET" \
             --repo "$GITHUB_REPOSITORY" \
-            --title "Zender $GITHUB_REF_NAME" \
+            --target "$GITHUB_SHA" \
+            --title "Zender $TAG" \
             --notes-file notes.md \
             --prerelease
 
