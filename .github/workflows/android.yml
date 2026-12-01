@@ -3,7 +3,11 @@ name: Android build
 on:
   push:
     branches: [ccr-9f000240-q3gmsg]
+    tags: ['v*']
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -31,6 +35,28 @@ jobs:
           name: zender-debug-apk
           path: android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+      - name: Publish GitHub Release (tags v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          ASSET="zender-${VERSION}-debug.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "$ASSET"
+          cat > notes.md <<NOTES
+          Zender ${VERSION}: Android-приложение (debug-сборка).
+
+          Установка: скачайте ${ASSET}, разрешите установку из неизвестных источников и установите (Android 9+).
+          Ключ API Anthropic вводится в приложении.
+
+          Не проверено на устройстве. Не реализовано: измерение громкости, распознавание речи, вшивание субтитров.
+          NOTES
+          gh release create "$GITHUB_REF_NAME" "$ASSET" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Zender $GITHUB_REF_NAME" \
+            --notes-file notes.md \
+            --prerelease
 
       - name: Upload test reports on failure
         if: failure()
